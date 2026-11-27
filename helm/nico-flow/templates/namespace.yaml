@@ -1,4 +1,7 @@
-{{- if .Values.createNamespace | default true }}
+{{- /* On by default. Not `createNamespace | default true`: default treats false as empty. */}}
+{{- $createNamespace := true }}
+{{- if hasKey .Values "createNamespace" }}{{ $createNamespace = .Values.createNamespace }}{{ end }}
+{{- if $createNamespace }}
 ## Namespace for flow.  Labeled nico.nvidia.com/managed=true so the
 ## nico-roots ClusterExternalSecret (in helm-prereqs) syncs the site CA in.
 apiVersion: v1
