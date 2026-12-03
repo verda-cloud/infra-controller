@@ -63,6 +63,14 @@ secrets:
   nicoTlsCerts: core-grpc-client-site-agent-certs
   temporalClientCerts: temporal-client-site-agent-certs
 
+temporalClientCertsSecret:
+  # -- Render the `secrets.temporalClientCerts` Secret with empty placeholders.
+  # Helm keeps the values the site agent writes into it across upgrades through
+  # `lookup`. Renderers without cluster access (`helm template`, Argo CD) cannot,
+  # and reset the Secret on every apply: set this to false there, and the
+  # bootstrap Job (`bootstrap.enabled`) creates the placeholders once instead.
+  create: true
+
 certificate:
   enabled: true
   name: core-grpc-client-site-agent-certs
@@ -96,6 +104,11 @@ bootstrap:
   # repository: alpine/k8s
   # tag: 1.29.4
   image: alpine/k8s:1.29.4
+  # Pod failures tolerated and seconds allowed before the Job is marked failed.
+  # Raise both where the Job starts together with the site manager and has to
+  # wait for it (Argo CD, which runs it in the Sync phase).
+  backoffLimit: 3
+  activeDeadlineSeconds: 300
   siteManager:
     address: nico-rest-site-manager.nico-rest:8100
     tlsSecret: site-manager-tls

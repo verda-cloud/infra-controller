@@ -1,0 +1,80 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+
+suite: site registration bootstrap
+templates:
+  - bootstrap.yaml
+release:
+  namespace: nico-rest
+tests:
+  - it: renders nothing unless enabled
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: runs in Argo CD's Sync phase, the RBAC before the Job
+    set:
+      bootstrap:
+        enabled: true
+    asserts:
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/hook"]
+          value: Sync
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "-1"
+        documentSelector:
+          path: kind
+          value: Role
+      - equal:
+          path: metadata.annotations["argocd.argoproj.io/sync-wave"]
+          value: "0"
+        documentSelector:
+          path: kind
+          value: Job
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+
+  - it: takes the Job limits from values
+    set:
+      bootstrap:
+        enabled: true
+        backoffLimit: 10
+        activeDeadlineSeconds: 900
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - equal:
+          path: spec.backoffLimit
+          value: 10
+      - equal:
+          path: spec.activeDeadlineSeconds
+          value: 900
+
+  - it: leaves the Temporal client certificate Secret to the chart by default
+    set:
+      bootstrap:
+        enabled: true
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: create secret generic temporal-client-site-agent-certs
+
+  - it: creates the Temporal client certificate placeholders when the chart does not
+    set:
+      bootstrap:
+        enabled: true
+      temporalClientCertsSecret:
+        create: false
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: create secret generic temporal-client-site-agent-certs

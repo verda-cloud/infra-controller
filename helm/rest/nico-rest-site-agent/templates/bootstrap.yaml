@@ -11,6 +11,9 @@ metadata:
   labels:
     {{- include "nico-rest-site-agent.labels" . | nindent 4 }}
   annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-5"
     helm.sh/hook-delete-policy: before-hook-creation
@@ -23,6 +26,9 @@ metadata:
   labels:
     {{- include "nico-rest-site-agent.labels" . | nindent 4 }}
   annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-5"
     helm.sh/hook-delete-policy: before-hook-creation
@@ -42,6 +48,9 @@ metadata:
   labels:
     {{- include "nico-rest-site-agent.labels" . | nindent 4 }}
   annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "-1"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "-5"
     helm.sh/hook-delete-policy: before-hook-creation
@@ -62,12 +71,17 @@ metadata:
   labels:
     {{- include "nico-rest-site-agent.labels" . | nindent 4 }}
   annotations:
+    # Under Argo CD the Job runs in the Sync phase, next to the site manager it
+    # calls, instead of in PreSync, where a first sync has no site manager yet.
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/sync-wave: "0"
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
     helm.sh/hook: pre-install,pre-upgrade
     helm.sh/hook-weight: "0"
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:
-  backoffLimit: 3
-  activeDeadlineSeconds: 300
+  backoffLimit: {{ .Values.bootstrap.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.bootstrap.activeDeadlineSeconds }}
   template:
     spec:
       restartPolicy: OnFailure
@@ -94,6 +108,20 @@ spec:
                 echo "ERROR: SITE_UUID (envConfig.CLUSTER_ID) is not set"
                 exit 1
               fi
+{{- if not .Values.temporalClientCertsSecret.create }}
+
+              # The chart does not render the Temporal client certificate Secret,
+              # so create its empty placeholders once. The site agent fills them.
+              if ! kubectl get secret {{ .Values.secrets.temporalClientCerts }} -n "$NAMESPACE" > /dev/null 2>&1; then
+                echo "Creating empty {{ .Values.secrets.temporalClientCerts }} secret..."
+                kubectl create secret generic {{ .Values.secrets.temporalClientCerts }} \
+                  -n "$NAMESPACE" \
+                  --from-literal=otp= \
+                  --from-literal=cacertificate= \
+                  --from-literal=certificate= \
+                  --from-literal=key=
+              fi
+{{- end }}
 
               # Idempotency: skip if already bootstrapped
               if kubectl get secret {{ .Values.secrets.siteRegistration }} -n "$NAMESPACE" > /dev/null 2>&1; then
